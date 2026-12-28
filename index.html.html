@@ -41,6 +41,8 @@
       height: 40px;
       border-radius: 10px;
       object-fit: cover;
+      background: #1a73e8;
+      flex-shrink: 0;
     }
     .brand-header h2 { margin: 0; color: #1a73e8; font-size: 1.35rem; }
     .clock {
@@ -54,14 +56,19 @@
       border-radius: 10px;
     }
     label { display: block; margin-bottom: 6px; font-weight: 600; color: #374151; font-size: 14px; }
-    select {
+    input[type="text"], select {
       width: 100%;
       padding: 11px 12px;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       font-size: 15px;
       background: #fff;
+    }
+    select { margin-bottom: 14px; }
+    input[type="text"]:focus, select:focus {
+      outline: none;
+      border-color: #1a73e8;
     }
     .hint {
       font-size: 12px;
@@ -71,38 +78,37 @@
     .camera-box {
       border: 1px solid #cbd5e1;
       border-radius: 10px;
-      padding: 10px;
+      padding: 12px;
       background: #f8fafc;
       margin-bottom: 14px;
     }
-    video, img.preview {
+    img.preview {
       width: 100%;
       border-radius: 8px;
       background: #0f172a;
       aspect-ratio: 4 / 3;
       object-fit: cover;
       transform: scaleX(-1);
+      margin-bottom: 8px;
     }
     .cam-status {
       font-size: 12px;
       color: #475569;
-      margin-top: 6px;
+      margin-bottom: 8px;
     }
     .cam-actions {
       display: flex;
       gap: 8px;
-      margin-top: 8px;
-      flex-wrap: wrap;
     }
     .btn-secondary {
       flex: 1;
-      min-width: 120px;
-      padding: 10px;
+      padding: 11px;
       border: 1px solid #1a73e8;
       background: #fff;
       color: #1a73e8;
       border-radius: 8px;
       font-weight: 600;
+      font-size: 14px;
       cursor: pointer;
     }
     .location-box {
@@ -136,12 +142,25 @@
 
   <div class="card">
     <div class="brand-header">
-      <img src="./icons/icon-192.png" alt="Logo Perusahaan" class="brand-logo" onerror="this.style.display='none'">
+      <img
+        id="brandLogo"
+        src="./icons/icon-192.png"
+        alt="Logo Perusahaan"
+        class="brand-logo"
+        onerror="if (!this.dataset.retried) { this.dataset.retried='1'; this.src='./logo.png'; } else { this.style.display='none'; }"
+      >
       <h2>Absensi Karyawan</h2>
     </div>
     <div class="clock" id="jam">Memuat waktu...</div>
 
-    <label for="karyawanSelect">Nama Karyawan</label>
+    <label for="cariKaryawan">Nama Karyawan</label>
+    <input
+      type="text"
+      id="cariKaryawan"
+      placeholder="Ketik untuk mencari nama atau outlet..."
+      oninput="filterKaryawan()"
+      autocomplete="off"
+    >
     <select id="karyawanSelect" onchange="onKaryawanChange()">
       <option value="">-- Pilih Karyawan --</option>
     </select>
@@ -160,12 +179,10 @@
 
     <div class="camera-box">
       <label style="margin-bottom:8px;">Foto Selfie</label>
-      <video id="video" autoplay playsinline muted></video>
       <img id="preview" class="preview hidden" alt="Preview Selfie">
       <canvas id="canvas" class="hidden"></canvas>
-      <div id="camStatus" class="cam-status">Klik "Ambil Foto" atau "Buka Kamera HP".</div>
+      <div id="camStatus" class="cam-status">Belum ada foto. Ketuk "Buka Kamera HP".</div>
       <div class="cam-actions">
-        <button type="button" class="btn-secondary" id="btnCapture" onclick="klikAmbilFoto()">Ambil Foto</button>
         <button type="button" class="btn-secondary" id="btnFallback" onclick="document.getElementById('kameraFallback').click()">Buka Kamera HP</button>
         <button type="button" class="btn-secondary hidden" id="btnRetake" onclick="ulangFoto()">Foto Ulang</button>
       </div>
@@ -193,7 +210,6 @@
     let currentLat = null;
     let currentLng = null;
     let fotoBase64 = null;
-    let mediaStream = null;
 
     function updateJam() {
       const now = new Date();
@@ -209,21 +225,13 @@
       document.getElementById('btnSubmit').disabled = !(nama && outlet && fotoBase64);
     }
 
-    function isiDropdownKaryawan(list, infoText) {
-      masterKaryawan = Array.isArray(list) ? list : [];
-      const sel = document.getElementById('karyawanSelect');
+    function isiOutletDropdown(list) {
       const outletSel = document.getElementById('outletSelect');
-      const infoEl = document.getElementById('karyawanInfo');
-
-      sel.innerHTML = '<option value="">-- Pilih Karyawan --</option>';
+      const prevOutlet = outletSel.value;
       outletSel.innerHTML = '<option value="">-- Pilih Outlet --</option>';
 
       const outlets = new Set();
-      masterKaryawan.forEach(item => {
-        const opt = document.createElement('option');
-        opt.value = item.nama;
-        opt.textContent = `${item.nama} (${item.outlet})`;
-        sel.appendChild(opt);
+      list.forEach(item => {
         if (item.outlet) outlets.add(item.outlet);
       });
 
@@ -234,11 +242,60 @@
         outletSel.appendChild(opt);
       });
 
-      if (infoText) infoEl.innerText = infoText;
+      if (prevOutlet && outlets.has(prevOutlet)) {
+        outletSel.value = prevOutlet;
+      }
+    }
+
+    function renderKaryawanOptions(list, autoSelectSingle) {
+      const sel = document.getElementById('karyawanSelect');
+      const prevNama = sel.value;
+      sel.innerHTML = '<option value="">-- Pilih Karyawan --</option>';
+
+      list.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.nama;
+        opt.dataset.outlet = item.outlet || '';
+        opt.textContent = `${item.nama} (${item.outlet})`;
+        sel.appendChild(opt);
+      });
+
+      if (autoSelectSingle && list.length === 1) {
+        sel.value = list[0].nama;
+        onKaryawanChange();
+        return;
+      }
+
+      if (prevNama && list.some(k => k.nama === prevNama)) {
+        sel.value = prevNama;
+      }
+      validasiSiapKirim();
+    }
+
+    function filterKaryawan() {
+      const q = document.getElementById('cariKaryawan').value.trim().toLowerCase();
+      if (!q) {
+        renderKaryawanOptions(masterKaryawan, false);
+        return;
+      }
+      const filtered = masterKaryawan.filter(item =>
+        item.nama.toLowerCase().includes(q) ||
+        String(item.outlet || '').toLowerCase().includes(q)
+      );
+      renderKaryawanOptions(filtered, true);
+    }
+
+    function setMasterKaryawan(list, infoText) {
+      masterKaryawan = Array.isArray(list) ? list : [];
+      isiOutletDropdown(masterKaryawan);
+      renderKaryawanOptions(masterKaryawan, false);
+      if (infoText) {
+        document.getElementById('karyawanInfo').innerText = infoText;
+      }
     }
 
     async function muatDaftarKaryawan() {
-      isiDropdownKaryawan(FALLBACK_KARYAWAN, 'Memuat data dari API Sheets...');
+      setMasterKaryawan(FALLBACK_KARYAWAN, 'Memuat data dari API Sheets...');
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
@@ -254,14 +311,14 @@
         const list = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
 
         if (list.length > 0) {
-          isiDropdownKaryawan(list, `Data tersinkronisasi (${list.length} karyawan).`);
+          setMasterKaryawan(list, `Data tersinkronisasi (${list.length} karyawan).`);
         } else {
           const errMsg = (data && data.error) ? data.error : 'Sheet Karyawan kosong';
-          isiDropdownKaryawan(FALLBACK_KARYAWAN, `Daftar cadangan aktif (${errMsg}).`);
+          setMasterKaryawan(FALLBACK_KARYAWAN, `Daftar cadangan aktif (${errMsg}).`);
         }
       } catch (err) {
         clearTimeout(timer);
-        isiDropdownKaryawan(FALLBACK_KARYAWAN, 'Daftar cadangan aktif (API belum terhubung/timeout).');
+        setMasterKaryawan(FALLBACK_KARYAWAN, 'Daftar cadangan aktif (API belum terhubung/timeout).');
       }
     }
 
@@ -280,70 +337,6 @@
       const el = document.getElementById('camStatus');
       el.innerText = msg;
       el.style.color = isError ? '#b91c1c' : '#475569';
-    }
-
-    async function mulaiKamera() {
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setCamStatus('Browser tidak mendukung kamera langsung. Pakai "Buka Kamera HP".', true);
-          return false;
-        }
-        if (mediaStream) {
-          mediaStream.getTracks().forEach(t => t.stop());
-        }
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user' },
-          audio: false
-        });
-        const video = document.getElementById('video');
-        video.srcObject = mediaStream;
-        await video.play();
-        setCamStatus('Kamera aktif. Klik "Ambil Foto" untuk menjepret.', false);
-        return true;
-      } catch (err) {
-        setCamStatus('Kamera diblokir (' + (err.name || 'Error') + '). Pakai "Buka Kamera HP".', true);
-        return false;
-      }
-    }
-
-    async function klikAmbilFoto() {
-      const video = document.getElementById('video');
-      if (!mediaStream || !video.videoWidth) {
-        setCamStatus('Mencoba menyalakan kamera...', false);
-        const ok = await mulaiKamera();
-        if (!ok) return;
-        await new Promise(r => setTimeout(r, 400));
-      }
-      ambilFoto();
-    }
-
-    function ambilFoto() {
-      const video = document.getElementById('video');
-      const canvas = document.getElementById('canvas');
-      const preview = document.getElementById('preview');
-      if (!video.videoWidth) {
-        setCamStatus('Frame kamera belum siap. Coba "Buka Kamera HP".', true);
-        return;
-      }
-
-      const targetW = 640;
-      const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
-      canvas.width = targetW;
-      canvas.height = targetH;
-
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, targetW, targetH);
-
-      fotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
-      preview.src = fotoBase64;
-
-      video.classList.add('hidden');
-      preview.classList.remove('hidden');
-      document.getElementById('btnCapture').classList.add('hidden');
-      document.getElementById('btnFallback').classList.add('hidden');
-      document.getElementById('btnRetake').classList.remove('hidden');
-      setCamStatus('Foto selfie siap dikirim.', false);
-      validasiSiapKirim();
     }
 
     function prosesFileKamera(event) {
@@ -366,13 +359,11 @@
           fotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
           const preview = document.getElementById('preview');
           preview.src = fotoBase64;
-
-          document.getElementById('video').classList.add('hidden');
           preview.classList.remove('hidden');
-          document.getElementById('btnCapture').classList.add('hidden');
+
           document.getElementById('btnFallback').classList.add('hidden');
           document.getElementById('btnRetake').classList.remove('hidden');
-          setCamStatus('Foto dari kamera HP siap dikirim.', false);
+          setCamStatus('Foto selfie siap dikirim.', false);
           validasiSiapKirim();
         };
         img.src = e.target.result;
@@ -384,12 +375,9 @@
       fotoBase64 = null;
       document.getElementById('kameraFallback').value = '';
       document.getElementById('preview').classList.add('hidden');
-      document.getElementById('video').classList.remove('hidden');
       document.getElementById('btnRetake').classList.add('hidden');
-      document.getElementById('btnCapture').classList.remove('hidden');
       document.getElementById('btnFallback').classList.remove('hidden');
-      setCamStatus('Klik "Ambil Foto" atau "Buka Kamera HP".', false);
-      mulaiKamera();
+      setCamStatus('Belum ada foto. Ketuk "Buka Kamera HP".', false);
       validasiSiapKirim();
     }
 
@@ -417,66 +405,4 @@
       const outlet = document.getElementById('outletSelect').value;
       const tipe = document.getElementById('tipe').value;
       const statusDiv = document.getElementById('status');
-      const btnSubmit = document.getElementById('btnSubmit');
-
-      if (!nama || !outlet || !fotoBase64) {
-        statusDiv.className = 'gagal';
-        statusDiv.innerText = 'Lengkapi nama, outlet, dan foto selfie terlebih dahulu.';
-        return;
-      }
-
-      btnSubmit.disabled = true;
-      btnSubmit.innerText = 'Mengunggah & Menyimpan...';
-      statusDiv.innerText = '';
-
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            token: API_TOKEN,
-            nama: nama,
-            outlet: outlet,
-            tipe: tipe,
-            lat: currentLat,
-            lng: currentLng,
-            fotoBase64: fotoBase64
-          })
-        });
-
-        const data = await res.json();
-        btnSubmit.innerText = 'Kirim Absensi';
-
-        if (data && data.status === 'sukses') {
-          statusDiv.className = 'sukses';
-          statusDiv.innerText = data.pesan;
-          ulangFoto();
-          document.getElementById('karyawanSelect').value = '';
-          document.getElementById('outletSelect').value = '';
-        } else {
-          statusDiv.className = 'gagal';
-          statusDiv.innerText = (data && data.pesan) ? data.pesan : 'Gagal menyimpan absensi.';
-          validasiSiapKirim();
-        }
-      } catch (err) {
-        btnSubmit.innerText = 'Kirim Absensi';
-        statusDiv.className = 'gagal';
-        statusDiv.innerText = 'Gagal terhubung ke API Apps Script.';
-        validasiSiapKirim();
-      }
-    }
-
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
-
-    window.onload = function() {
-      muatDaftarKaryawan();
-      mulaiKamera();
-      deteksiLokasi();
-    };
-  </script>
-</body>
-</html>
+      const btnSubmit = document.getElementBy
