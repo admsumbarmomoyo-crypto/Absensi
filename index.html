@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a73e8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Absensi">
+  <title>Absensi Karyawan</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      background-color: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 16px;
+    }
+    .card {
+      background: #ffffff;
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 440px;
+    }
+    .brand-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: #1a73e8;
+      flex-shrink: 0;
+    }
+    .brand-header h2 { margin: 0; color: #1a73e8; font-size: 1.35rem; }
+    .clock {
+      text-align: center;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #1f2937;
+      margin-bottom: 18px;
+      padding: 10px;
+      background: #e8f0fe;
+      border-radius: 10px;
+    }
+    label { display: block; margin-bottom: 6px; font-weight: 600; color: #374151; font-size: 14px; }
+    input[type="text"], select {
+      width: 100%;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 15px;
+      background: #fff;
+    }
+    select { margin-bottom: 14px; }
+    input[type="text"]:focus, select:focus {
+      outline: none;
+      border-color: #1a73e8;
+    }
+    .hint {
+      font-size: 12px;
+      color: #64748b;
+      margin: -8px 0 12px;
+    }
+    .camera-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 12px;
+      background: #f8fafc;
+      margin-bottom: 14px;
+    }
+    img.preview {
+      width: 100%;
+      border-radius: 8px;
+      background: #0f172a;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      transform: scaleX(-1);
+      margin-bottom: 8px;
+    }
+    .cam-status {
+      font-size: 12px;
+      color: #475569;
+      margin-bottom: 8px;
+    }
+    .cam-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-secondary {
+      flex: 1;
+      padding: 11px;
+      border: 1px solid #1a73e8;
+      background: #fff;
+      color: #1a73e8;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .location-box {
+      font-size: 13px;
+      color: #334155;
+      background: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 14px;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 13px;
+      background-color: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary:disabled { background-color: #94a3b8; cursor: not-allowed; }
+    #status { margin-top: 14px; text-align: center; font-weight: 600; font-size: 14px; }
+    .sukses { color: #15803d; }
+    .gagal { color: #b91c1c; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div class="brand-header">
+      <img
+        id="brandLogo"
+        src="./icons/icon-192.png"
+        alt="Logo Perusahaan"
+        class="brand-logo"
+        onerror="if (!this.dataset.retried) { this.dataset.retried='1'; this.src='./logo.png'; } else { this.style.display='none'; }"
+      >
+      <h2>Absensi Karyawan</h2>
+    </div>
+    <div class="clock" id="jam">Memuat waktu...</div>
+
+    <label for="cariKaryawan">Nama Karyawan</label>
+    <input
+      type="text"
+      id="cariKaryawan"
+      placeholder="Ketik untuk mencari nama atau outlet..."
+      oninput="filterKaryawan()"
+      autocomplete="off"
+    >
+    <select id="karyawanSelect" onchange="onKaryawanChange()">
+      <option value="">-- Pilih Karyawan --</option>
+    </select>
+    <div class="hint" id="karyawanInfo">Sinkronisasi data dari sheet Karyawan...</div>
+
+    <label for="outletSelect">Outlet Penempatan</label>
+    <select id="outletSelect">
+      <option value="">-- Pilih Outlet --</option>
+    </select>
+
+    <label for="tipe">Jenis Absensi</label>
+    <select id="tipe">
+      <option value="Masuk">Absen Masuk</option>
+      <option value="Pulang">Absen Pulang</option>
+    </select>
+
+    <div class="camera-box">
+      <label style="margin-bottom:8px;">Foto Selfie</label>
+      <img id="preview" class="preview hidden" alt="Preview Selfie">
+      <canvas id="canvas" class="hidden"></canvas>
+      <div id="camStatus" class="cam-status">Belum ada foto. Ketuk "Buka Kamera HP".</div>
+      <div class="cam-actions">
+        <button type="button" class="btn-secondary" id="btnFallback" onclick="document.getElementById('kameraFallback').click()">Buka Kamera HP</button>
+        <button type="button" class="btn-secondary hidden" id="btnRetake" onclick="ulangFoto()">Foto Ulang</button>
+      </div>
+      <input type="file" id="kameraFallback" accept="image/*" capture="user" class="hidden" onchange="prosesFileKamera(event)">
+    </div>
+
+    <div class="location-box" id="lokasiInfo">Mendeteksi lokasi GPS Anda...</div>
+
+    <button type="button" class="btn-primary" id="btnSubmit" onclick="kirimAbsensi()" disabled>Kirim Absensi</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    // Samakan dengan URL /exec dan API_TOKEN di Code.gs
+    const API_URL = 'https://script.google.com/macros/s/DEPLOYMENT_ID/exec';
+    const API_TOKEN = 'GANTI_TOKEN_RAHASIA_ANDA';
+
+    const FALLBACK_KARYAWAN = [
+      { nama: 'Karyawan 1', outlet: 'Outlet Utama' },
+      { nama: 'Karyawan 2', outlet: 'Outlet Utama' }
+    ];
+
+    let masterKaryawan = [];
+    let currentLat = null;
+    let currentLng = null;
+    let fotoBase64 = null;
+
+    function updateJam() {
+      const now = new Date();
+      document.getElementById('jam').innerText =
+        now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB';
+    }
+    setInterval(updateJam, 1000);
+    updateJam();
+
+    function validasiSiapKirim() {
+      const nama = document.getElementById('karyawanSelect').value;
+      const outlet = document.getElementById('outletSelect').value;
+      document.getElementById('btnSubmit').disabled = !(nama && outlet && fotoBase64);
+    }
+
+    function isiOutletDropdown(list) {
+      const outletSel = document.getElementById('outletSelect');
+      const prevOutlet = outletSel.value;
+      outletSel.innerHTML = '<option value="">-- Pilih Outlet --</option>';
+
+      const outlets = new Set();
+      list.forEach(item => {
+        if (item.outlet) outlets.add(item.outlet);
+      });
+
+      outlets.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o;
+        opt.textContent = o;
+        outletSel.appendChild(opt);
+      });
+
+      if (prevOutlet && outlets.has(prevOutlet)) {
+        outletSel.value = prevOutlet;
+      }
+    }
+
+    function renderKaryawanOptions(list, autoSelectSingle) {
+      const sel = document.getElementById('karyawanSelect');
+      const prevNama = sel.value;
+      sel.innerHTML = '<option value="">-- Pilih Karyawan --</option>';
+
+      list.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.nama;
+        opt.dataset.outlet = item.outlet || '';
+        opt.textContent = `${item.nama} (${item.outlet})`;
+        sel.appendChild(opt);
+      });
+
+      if (autoSelectSingle && list.length === 1) {
+        sel.value = list[0].nama;
+        onKaryawanChange();
+        return;
+      }
+
+      if (prevNama && list.some(k => k.nama === prevNama
